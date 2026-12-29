@@ -3,6 +3,16 @@
   "contract": "soroban-forge-dao-governance",
   "functions": [
     {
+      "name": "__constructor",
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        }
+      ],
+      "outputs": []
+    },
+    {
       "name": "abstain_vote",
       "inputs": [
         {
@@ -46,6 +56,18 @@
         },
         {
           "name": "proposer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        "result<void,udt:ForgeError>"
+      ]
+    },
+    {
+      "name": "cancel_upgrade",
+      "inputs": [
+        {
+          "name": "admin",
           "type": "address"
         }
       ],
@@ -142,6 +164,13 @@
       "inputs": [],
       "outputs": [
         "result<udt:BondConfig,udt:ForgeError>"
+      ]
+    },
+    {
+      "name": "get_config_summary",
+      "inputs": [],
+      "outputs": [
+        "udt:GovernanceConfigSummary"
       ]
     },
     {
@@ -466,6 +495,25 @@
       ]
     },
     {
+      "name": "migrate",
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        "result<void,udt:ForgeError>"
+      ]
+    },
+    {
+      "name": "pending_upgrade",
+      "inputs": [],
+      "outputs": [
+        "option<u32>"
+      ]
+    },
+    {
       "name": "proposals_for_voter",
       "inputs": [
         {
@@ -706,6 +754,13 @@
       ]
     },
     {
+      "name": "storage_version",
+      "inputs": [],
+      "outputs": [
+        "u32"
+      ]
+    },
+    {
       "name": "touch_ttl",
       "inputs": [
         {
@@ -723,6 +778,26 @@
         {
           "name": "from",
           "type": "address"
+        }
+      ],
+      "outputs": [
+        "result<void,udt:ForgeError>"
+      ]
+    },
+    {
+      "name": "upgrade",
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "wasm_hash",
+          "type": "bytesN"
+        },
+        {
+          "name": "target_version",
+          "type": "u32"
         }
       ],
       "outputs": [
@@ -1200,6 +1275,40 @@
         {
           "name": "ProposalExpired",
           "value": 22
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "GovernanceConfigSummary",
+      "fields": [
+        {
+          "name": "bond_amount",
+          "type": "i128"
+        },
+        {
+          "name": "bond_configured",
+          "type": "bool"
+        },
+        {
+          "name": "bond_token",
+          "type": "option<address>"
+        },
+        {
+          "name": "bond_treasury",
+          "type": "option<address>"
+        },
+        {
+          "name": "governance",
+          "type": "option<address>"
+        },
+        {
+          "name": "governance_token",
+          "type": "option<address>"
+        },
+        {
+          "name": "policy",
+          "type": "udt:GovernancePolicy"
         }
       ]
     },

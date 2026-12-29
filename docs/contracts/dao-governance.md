@@ -53,6 +53,7 @@ These values are checked by the governance policy tests in
 fn initialize(governance_token) -> Result<(), ForgeError>
 fn configure_bond(token, amount, treasury) -> Result<(), ForgeError>
 fn get_bond_config() -> Result<BondConfig, ForgeError>
+fn get_config_summary() -> GovernanceConfigSummary
 fn configure_category_rules(rules) -> Result<(), ForgeError>
 fn get_category_rules(category) -> Result<CategoryRules, ForgeError>
 fn propose(proposer, target, action, duration) -> Result<u64, ForgeError>

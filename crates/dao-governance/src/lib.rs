@@ -131,8 +131,34 @@ use soroban_sdk::{
 };
 
 /// Public interface for the Soroban Forge DAO governance contract.
+mod migrations;
+
 #[contractclient(name = "SorobanForgeDaoGovernanceClient")]
 pub trait SorobanForgeDaoGovernance {
+    /// Replace this contract's WASM and record `target_version` as pending.
+    ///
+    /// No migration runs here: the new code runs its own through `migrate`.
+    fn upgrade(
+        env: Env,
+        admin: Address,
+        wasm_hash: soroban_sdk::BytesN<32>,
+        target_version: u32,
+    ) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Run the migrations compiled into the current code up to the pending
+    /// target version, then clear it. A failed step rolls the call back.
+    fn migrate(env: Env, admin: Address) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Abandon the pending migration, keeping the current code and storage.
+    ///
+    /// The WASM is not reverted; call `upgrade` with the old hash for that.
+    fn cancel_upgrade(
+        env: Env,
+        admin: Address,
+    ) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Return the target version of an upgrade that has not been migrated yet.
+    fn pending_upgrade(env: Env) -> Option<u32>;
+    /// Return the current storage schema version (zero before setup).
+    fn storage_version(env: Env) -> u32;
+
     /// Configure the SEP-41 governance token for weighted voting.
     ///
     /// Permissionless and one-time; the first caller fixes the token.
@@ -481,6 +507,9 @@ pub trait SorobanForgeDaoGovernance {
         env: Env,
     ) -> Result<GovernancePolicy, soroban_forge_shared_utils::ForgeError>;
 
+    /// Return a read-only summary of token, governance address, policy, and bond config.
+    fn get_config_summary(env: Env) -> GovernanceConfigSummary;
+
     /// Read the snapshotted governance policy for a proposal.
     fn get_proposal_policy(
         env: Env,
@@ -754,6 +783,26 @@ pub struct BondConfig {
     pub treasury: Address,
 }
 
+/// Read-only snapshot of DAO voting token, governance authority, policy, and bond config.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GovernanceConfigSummary {
+    /// Configured governance token address, if initialized.
+    pub governance_token: Option<Address>,
+    /// Configured governance address, if set.
+    pub governance: Option<Address>,
+    /// Active governance policy (defaults to zeroed fields when unset).
+    pub policy: GovernancePolicy,
+    /// Whether proposal bond configuration has been set.
+    pub bond_configured: bool,
+    /// Configured bond token address, if configured.
+    pub bond_token: Option<Address>,
+    /// Configured bond amount (0 when unconfigured).
+    pub bond_amount: i128,
+    /// Configured bond treasury address, if configured.
+    pub bond_treasury: Option<Address>,
+}
+
 /// A single governance proposal.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -972,6 +1021,35 @@ pub struct DaoGovernance;
 
 #[contractimpl]
 impl DaoGovernance {
+    pub fn __constructor(env: Env, admin: Address) {
+        soroban_forge_shared_utils::initialize_upgrade_admin(&env, &admin).unwrap();
+    }
+
+    pub fn migrate(env: Env, admin: Address) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::migrate_contract(&env, &admin, migrations::migrate)
+    }
+
+    pub fn upgrade(
+        env: Env,
+        admin: Address,
+        wasm_hash: soroban_sdk::BytesN<32>,
+        target_version: u32,
+    ) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::upgrade_contract(&env, &admin, &wasm_hash, target_version)
+    }
+
+    pub fn cancel_upgrade(env: Env, admin: Address) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::cancel_pending_upgrade(&env, &admin)
+    }
+
+    pub fn storage_version(env: Env) -> u32 {
+        soroban_forge_shared_utils::storage_version(&env)
+    }
+
+    pub fn pending_upgrade(env: Env) -> Option<u32> {
+        soroban_forge_shared_utils::pending_target_version(&env)
+    }
+
     /// Configure the governance token exactly once.
     pub fn initialize(env: Env, governance_token: Address) -> Result<(), ForgeError> {
         let storage = env.storage().instance();
@@ -2876,6 +2954,38 @@ impl DaoGovernance {
         Ok(())
     }
 
+    /// Return a read-only summary of token, governance address, policy, and bond config.
+    ///
+    /// Does not extend storage TTL or mutate contract state.
+    pub fn get_config_summary(env: Env) -> GovernanceConfigSummary {
+        let instance = env.storage().instance();
+        let governance_token: Option<Address> = instance.get(&DataKey::GovernanceToken);
+        let governance: Option<Address> = instance.get(&DataKey::Governance);
+        let policy: GovernancePolicy =
+            instance
+                .get(&DataKey::GovernancePolicy)
+                .unwrap_or(GovernancePolicy {
+                    quorum_bps: 0,
+                    min_participation: 0,
+                    voting_period: 0,
+                });
+        let (bond_configured, bond_token, bond_amount, bond_treasury) =
+            match Self::bond_config_impl(&env) {
+                Ok(cfg) => (true, Some(cfg.token), cfg.amount, Some(cfg.treasury)),
+                Err(_) => (false, None, 0, None),
+            };
+
+        GovernanceConfigSummary {
+            governance_token,
+            governance,
+            policy,
+            bond_configured,
+            bond_token,
+            bond_amount,
+            bond_treasury,
+        }
+    }
+
     /// Accept a pending governance address change.
     ///
     /// Only the exact proposed address can accept. The active address remains
@@ -3449,7 +3559,7 @@ mod tests {
             let token_admin = StellarAssetClient::new(&env, &token);
             let token_client = TokenClient::new(&env, &token);
 
-            let contract_id = env.register(DaoGovernance, ());
+            let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
             let client = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
             let accounts = TestAccounts::generate(&env);
             client.initialize(&token);
@@ -3515,7 +3625,7 @@ mod tests {
             let env = Env::default();
             env.mock_all_auths();
             env.ledger().set_timestamp(START);
-            let contract_id = env.register(DaoGovernance, ());
+            let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
             let client = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
             let accounts = TestAccounts::generate(&env);
             let target_id = env.register(MockTarget, ());
@@ -6243,6 +6353,53 @@ mod tests {
     }
 
     #[test]
+    fn get_config_summary_matches_getters_and_does_not_extend_ttl() {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
+        let client = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
+        let token = Address::generate(&env);
+        let treasury = Address::generate(&env);
+        let gov = Address::generate(&env);
+
+        client.initialize(&token);
+
+        let initial = client.get_config_summary();
+        assert_eq!(initial.governance_token, Some(token.clone()));
+        assert_eq!(initial.governance, None);
+        assert_eq!(initial.policy, client.get_governance_policy());
+        assert!(!initial.bond_configured);
+        assert_eq!(initial.bond_token, None);
+        assert_eq!(initial.bond_amount, 0);
+        assert_eq!(initial.bond_treasury, None);
+        assert!(client.try_get_bond_config().is_err());
+
+        client.configure_bond(&token, &250, &treasury);
+        client.set_governance_address(&gov);
+        assert_eq!(client.get_config_summary().governance, None);
+        client.accept_governance_address(&gov);
+        client.set_governance_policy(&6_000, &100, &3_600);
+
+        // Advance ledger sequence so any implicit TTL bump would be observable.
+        let before_summary = client.get_config_summary();
+        let bond = client.get_bond_config();
+        assert_eq!(before_summary.governance_token, Some(token.clone()));
+        assert_eq!(before_summary.governance, Some(gov.clone()));
+        assert_eq!(before_summary.policy, client.get_governance_policy());
+        assert!(before_summary.bond_configured);
+        assert_eq!(before_summary.bond_token, Some(bond.token));
+        assert_eq!(before_summary.bond_amount, bond.amount);
+        assert_eq!(before_summary.bond_treasury, Some(bond.treasury));
+
+        env.ledger().with_mut(|l| l.sequence_number += 50_000);
+        let ttl_before = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
+        let _ = client.get_config_summary();
+        let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
+        assert_eq!(ttl_before, ttl_after);
+    }
+
+    #[test]
     fn get_bond_config_requires_configuration() {
         let (_env, client, _accounts, _target_id) = unbonded!();
         assert_eq!(
@@ -7661,7 +7818,9 @@ mod tests {
 
         // Unauthenticated veto call is rejected when auths are not mocked.
         let env_strict = Env::default();
-        let id_strict = env_strict.register(DaoGovernance, ());
+        env_strict.mock_all_auths(); // the constructor needs the admin's signature
+        let id_strict = env_strict.register(DaoGovernance, (&Address::generate(&env_strict),));
+        env_strict.set_auths(&[]);
         let client_strict = DaoGovernanceClient::new(&env_strict, &id_strict);
         let token_strict = Address::generate(&env_strict);
         client_strict.initialize(&token_strict);

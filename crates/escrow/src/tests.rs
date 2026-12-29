@@ -20,7 +20,7 @@
 //! security-invariant backlog.
 
 use crate::{
-    DataKey, Escrow, EscrowData, EscrowDataV1, EscrowStatus, SorobanForgeEscrowClient,
+    DataKey, Escrow, EscrowAsset, EscrowData, EscrowDataV1, EscrowStatus, SorobanForgeEscrowClient,
     MAX_ARBITER_FEE_BPS,
 };
 use soroban_forge_shared_utils::ttl::{BUMP_AMOUNT, BUMP_THRESHOLD};
@@ -51,7 +51,7 @@ macro_rules! setup {
         let token_admin = StellarAssetClient::new(&env, &token);
         let token_client = TokenClient::new(&env, &token);
 
-        let contract_id = env.register(Escrow, ());
+        let contract_id = env.register(Escrow, (&Address::generate(&env),));
         let client = SorobanForgeEscrowClient::new(&env, &contract_id);
 
         let accounts = soroban_forge_test_utils::TestAccounts::generate(&env);
@@ -365,7 +365,7 @@ fn failure_token_pre_transfer_rejection_rolls_back_deposit_and_is_retryable() {
     env.ledger().set_timestamp(START);
     let token = env.register(FailureToken, ());
     let token_client = FailureTokenClient::new(&env, &token);
-    let contract_id = env.register(Escrow, ());
+    let contract_id = env.register(Escrow, (&Address::generate(&env),));
     let client = SorobanForgeEscrowClient::new(&env, &contract_id);
     let accounts = soroban_forge_test_utils::TestAccounts::generate(&env);
     token_client.mint(&accounts.user1, &AMOUNT);
@@ -1074,6 +1074,75 @@ fn touch_ttl_auto_restores_expired_persistent_escrow() {
 }
 
 #[test]
+fn touch_ttl_auto_restores_expired_basket_escrow() {
+    let (env, token, tc, contract_id, client, accounts) = setup!();
+    let (buyer, seller, arbiter) = parties(&accounts);
+    let assets = Vec::from_array(
+        &env,
+        [EscrowAsset {
+            token: token.clone(),
+            amount: AMOUNT,
+            released: 0,
+        }],
+    );
+    let id = client.create_basket(buyer, seller, arbiter, &assets, &TIMEOUT);
+    client.deposit_basket(&id);
+    let key = DataKey::Basket(id);
+    let before = client.get_basket(&id);
+
+    let sequence = env.ledger().sequence();
+    env.ledger()
+        .set_sequence_number(sequence.saturating_add(BUMP_AMOUNT).saturating_add(1));
+
+    client.touch_ttl(&id);
+
+    assert_eq!(entry_ttl(&env, &contract_id, &key), BUMP_AMOUNT);
+    let after = client.get_basket(&id);
+    assert_eq!(after.status, before.status);
+    assert_eq!(after.assets.len(), 1);
+    let leg = after.assets.get_unchecked(0);
+    assert_eq!((leg.token, leg.amount, leg.released), (token, AMOUNT, 0));
+    assert_eq!((after.buyer, after.seller), (before.buyer, before.seller));
+    assert_eq!(tc.balance(&contract_id), AMOUNT);
+
+    // The restored basket still settles in full.
+    client.release_basket(&id);
+    assert_eq!(tc.balance(&contract_id), 0);
+    assert_eq!(tc.balance(seller), AMOUNT);
+}
+
+#[test]
+fn touch_ttl_auto_restores_expired_milestone_escrow_and_schedule() {
+    let (env, token, tc, contract_id, client, accounts) = setup!();
+    let (buyer, seller, arbiter) = parties(&accounts);
+    let amounts = Vec::from_array(&env, [400_i128, 600]);
+    let id = client.create_milestone_escrow(buyer, seller, arbiter, &token, &amounts, &TIMEOUT);
+    client.deposit(&id);
+    client.approve_milestone(&id, &0);
+    let before = client.get_milestones(&id);
+
+    let sequence = env.ledger().sequence();
+    env.ledger()
+        .set_sequence_number(sequence.saturating_add(BUMP_AMOUNT).saturating_add(1));
+
+    client.touch_ttl(&id);
+
+    // The record and its schedule are both extended, so neither can be
+    // archived ahead of the other.
+    for key in [DataKey::Escrow(id), DataKey::Milestones(id)] {
+        assert_eq!(entry_ttl(&env, &contract_id, &key), BUMP_AMOUNT);
+    }
+    assert_eq!(client.get_milestones(&id), before);
+    assert_eq!(tc.balance(&contract_id), 600);
+
+    // The schedule resumes from the next unpaid milestone.
+    client.approve_milestone(&id, &1);
+    assert_eq!(tc.balance(&contract_id), 0);
+    assert_eq!(tc.balance(seller), AMOUNT);
+    assert_eq!(client.get_status(&id), EscrowStatus::Completed);
+}
+
+#[test]
 fn archived_funded_escrow_can_be_restored_without_releasing_custodied_tokens() {
     let (env, token, tc, contract_id, client, accounts) = setup!();
     let (buyer, seller, arbiter) = parties(&accounts);
@@ -1656,7 +1725,7 @@ fn failed_fee_transfer_leaves_the_dispute_unresolved() {
     env.ledger().set_timestamp(START);
     let token = env.register(FailureToken, ());
     let token_client = FailureTokenClient::new(&env, &token);
-    let contract_id = env.register(Escrow, ());
+    let contract_id = env.register(Escrow, (&Address::generate(&env),));
     let client = SorobanForgeEscrowClient::new(&env, &contract_id);
     let accounts = soroban_forge_test_utils::TestAccounts::generate(&env);
     token_client.mint(&accounts.user1, &AMOUNT);

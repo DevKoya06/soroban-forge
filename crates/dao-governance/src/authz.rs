@@ -70,7 +70,7 @@ macro_rules! setup {
         let token_admin = StellarAssetClient::new(&env, &token);
         let token_client = TokenClient::new(&env, &token);
 
-        let contract_id = env.register(DaoGovernance, ());
+        let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
         let client = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
         let accounts = TestAccounts::generate(&env);
         client.initialize(&token);

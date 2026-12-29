@@ -54,12 +54,15 @@ fn setup(case: &MeterCase, mint: i128) -> (Env, Address, Address, Address, Addre
     let provider = Address::generate(&env);
     StellarAssetClient::new(&env, &token).mint(&subscriber, &mint);
 
-    let contract = env.register(SubscriptionPayments, ());
+    let contract = env.register(SubscriptionPayments, (&Address::generate(&env),));
     crate::approve_pulls(&env, &token, &subscriber, &contract);
     let client = SorobanForgeSubscriptionPaymentsClient::new(&env, &contract);
     let id = client.subscribe(&subscriber, &provider, &token, &case.base, &PERIOD);
     client.set_quotas(&id, &quota_vec(&env, case));
-    client.record_usage(&id, &Symbol::new(&env, METRIC), &case.units);
+    // `record_usage` rejects zero units, so an idle period records nothing.
+    if case.units > 0 {
+        client.record_usage(&id, &Symbol::new(&env, METRIC), &case.units);
+    }
 
     (env, token, subscriber, provider, contract, id)
 }
@@ -78,7 +81,7 @@ fn cases() -> impl Strategy<Value = MeterCase> {
         1i128..=50,
         1u64..=50,
         prop::option::of(0u64..=500),
-        0u64..=2_000,
+        prop_oneof![1 => Just(0u64), 9 => 1u64..=2_000],
     )
         .prop_map(|(base, included, price, bucket, cap, units)| MeterCase {
             base,
