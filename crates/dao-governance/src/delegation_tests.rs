@@ -52,7 +52,7 @@ fn setup() -> (
         token_admin.mint(acc, &1_000_i128);
     }
 
-    let contract_id = env.register(DaoGovernance, ());
+    let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
     let dao = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
 
     dao.initialize(&token);
@@ -173,7 +173,7 @@ fn test_chain_at_depth_limit_accepted() {
         v
     };
 
-    let contract_id = env.register(DaoGovernance, ());
+    let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
     let dao = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
     dao.initialize(&token);
     dao.configure_bond(&token, &BOND, &accs.get(0).unwrap());
@@ -216,7 +216,7 @@ fn test_chain_beyond_depth_limit_rejected() {
         v
     };
 
-    let contract_id = env.register(DaoGovernance, ());
+    let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
     let dao = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
     dao.initialize(&token);
     dao.configure_bond(&token, &BOND, &accs.get(0).unwrap());
@@ -499,7 +499,7 @@ fn proptest_weight_conservation_and_no_double_count() {
         token_admin.mint(acc, &BAL);
     }
 
-    let contract_id = env.register(DaoGovernance, ());
+    let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
     let dao = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
     dao.initialize(&token);
     dao.configure_bond(&token, &BOND, &accs[0]);

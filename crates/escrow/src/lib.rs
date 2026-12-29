@@ -327,8 +327,34 @@ pub const MAX_PARTICIPANT_PAGE_SIZE: u32 = 100;
 pub const MAX_ARBITER_FEE_BPS: u32 = 1_000;
 
 /// Public interface for the Soroban Forge escrow contract.
+mod migrations;
+
 #[contractclient(name = "SorobanForgeEscrowClient")]
 pub trait SorobanForgeEscrow {
+    /// Replace this contract's WASM and record `target_version` as pending.
+    ///
+    /// No migration runs here: the new code runs its own through `migrate`.
+    fn upgrade(
+        env: Env,
+        admin: Address,
+        wasm_hash: soroban_sdk::BytesN<32>,
+        target_version: u32,
+    ) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Run the migrations compiled into the current code up to the pending
+    /// target version, then clear it. A failed step rolls the call back.
+    fn migrate(env: Env, admin: Address) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Abandon the pending migration, keeping the current code and storage.
+    ///
+    /// The WASM is not reverted; call `upgrade` with the old hash for that.
+    fn cancel_upgrade(
+        env: Env,
+        admin: Address,
+    ) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Return the target version of an upgrade that has not been migrated yet.
+    fn pending_upgrade(env: Env) -> Option<u32>;
+    /// Return the current storage schema version (zero before setup).
+    fn storage_version(env: Env) -> u32;
+
     /// Minimum TTL (in ledgers) below which a persistent entry is bumped.
     ///
     /// Re-exported from [`soroban_forge_shared_utils::ttl::BUMP_THRESHOLD`]
@@ -1451,6 +1477,35 @@ pub struct Escrow;
 
 #[contractimpl]
 impl Escrow {
+    pub fn __constructor(env: Env, admin: Address) {
+        soroban_forge_shared_utils::initialize_upgrade_admin(&env, &admin).unwrap();
+    }
+
+    pub fn migrate(env: Env, admin: Address) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::migrate_contract(&env, &admin, migrations::migrate)
+    }
+
+    pub fn upgrade(
+        env: Env,
+        admin: Address,
+        wasm_hash: soroban_sdk::BytesN<32>,
+        target_version: u32,
+    ) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::upgrade_contract(&env, &admin, &wasm_hash, target_version)
+    }
+
+    pub fn cancel_upgrade(env: Env, admin: Address) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::cancel_pending_upgrade(&env, &admin)
+    }
+
+    pub fn storage_version(env: Env) -> u32 {
+        soroban_forge_shared_utils::storage_version(&env)
+    }
+
+    pub fn pending_upgrade(env: Env) -> Option<u32> {
+        soroban_forge_shared_utils::pending_target_version(&env)
+    }
+
     /// Read-only deposit preflight; this function performs no storage writes.
     pub fn preflight_deposit(env: Env, escrow_id: u64) -> DepositPreflight {
         let escrow = match Self::load_escrow(&env, escrow_id) {

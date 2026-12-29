@@ -32,7 +32,7 @@ impl Dao {
         let token = env
             .register_stellar_asset_contract_v2(Address::generate(&env))
             .address();
-        let contract = env.register(DaoGovernance, ());
+        let contract = env.register(DaoGovernance, (&Address::generate(&env),));
         let target = env.register(MockTarget, ());
         let accounts = TestAccounts::generate(&env);
         let dao = Self {

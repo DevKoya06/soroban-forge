@@ -99,7 +99,7 @@ fn setup_world() -> World {
     let token = sac.address();
     let token_admin = StellarAssetClient::new(&env, &token);
 
-    let contract_id = env.register(DaoGovernance, ());
+    let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
     let client = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
 
     let accounts = TestAccounts::generate(&env);
@@ -744,7 +744,7 @@ fn check_bond_outcomes(bond: i128, outcomes: &[Outcome]) -> Result<(), TestCaseE
     let treasury = Address::generate(&env);
     let voter = Address::generate(&env);
     let target = env.register(MockTarget, ());
-    let contract_id = env.register(DaoGovernance, ());
+    let contract_id = env.register(DaoGovernance, (&Address::generate(&env),));
     let client = SorobanForgeDaoGovernanceClient::new(&env, &contract_id);
 
     client.initialize(&token);

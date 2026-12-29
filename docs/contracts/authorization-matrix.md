@@ -86,6 +86,9 @@ creation so they can act later.
 | `touch_ttl` | none (keeper) | `NotFound` (no escrow record) | none; extends the persistent entry TTL only |
 | `create_milestone_escrow_v2` | buyer | `InvalidInput` (zero timeout, no milestones, more than `MAX_MILESTONES`, a non-positive milestone amount, or `deadlines` length differing from `amounts`); `ArithmeticOverflow` (milestone total or id counter) | none at creation; the total is funded separately |
 | `execute_milestone` | none (permissionless after the milestone deadline) | `NotFound` (no milestone escrow); `InvalidInput` (not `Funded`, not the next unpaid milestone, or no deadline set); `DeadlineReached` (milestone deadline has not passed yet); `TokenTransferFailed` | contract → seller, exactly that milestone's amount; the last execution completes the escrow |
+| `upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (target below the current version or more than 32 steps ahead) | none directly; the new code controls contract custody |
+| `migrate` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (no migration for a step); `InvalidState` (no upgrade pending) | none directly; runs the migrations in the current code |
+| `cancel_upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidState` (no upgrade pending) | none; keeps the current code and storage version |
 
 ### Read-only queries
 
@@ -104,6 +107,8 @@ creation so they can act later.
 | `get_basket` | none | `NotFound` for an unknown id or a single-token id |
 | `escrows_for_participant` | none | Paged creation-order ids; unknown participants read as an empty page |
 | `ttl_info` | none | `NotFound` for an unknown or archived id; no TTL extension |
+| `storage_version` | none | Returns the storage schema version; `1` after deployment |
+| `pending_upgrade` | none | Returns the target version of an upgrade awaiting `migrate`, or none |
 
 ## Vesting
 
@@ -130,6 +135,9 @@ funder sign and pulls the schedule's total into custody before recording it.
 | `claim` | current beneficiary | `NotFound`; `TokenTransferFailed`; `ArithmeticOverflow`; a zero claim returns before any transfer | contract → current beneficiary |
 | `claim_for` | explicitly named beneficiary, including a former beneficiary | `NotFound`; `TokenTransferFailed`; `ArithmeticOverflow` | contract → named beneficiary |
 | `touch_ttl` | none (permissionless keeper) | `NotFound` (unknown or archived schedule id) | none; extends persistent schedule and companion entry TTLs only |
+| `upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (target below the current version or more than 32 steps ahead) | none directly; the new code controls contract custody |
+| `migrate` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (no migration for a step); `InvalidState` (no upgrade pending) | none directly; runs the migrations in the current code |
+| `cancel_upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidState` (no upgrade pending) | none; keeps the current code and storage version |
 
 ### Read-only queries
 
@@ -148,6 +156,8 @@ funder sign and pulls the schedule's total into custody before recording it.
 | `preview_tranche` | none | Alias of `preview_claimable` |
 | `claimable_tranche` | none | Claimable amount of one tranche of a cliffed-tranche schedule; `NotFound` for any other id; `TrancheIndexOutOfRange` |
 | `get_tranche_vesting_schedule` | none | `NotFound` for an unknown id or an id of another schedule kind |
+| `storage_version` | none | Returns the storage schema version; `1` after deployment |
+| `pending_upgrade` | none | Returns the target version of an upgrade awaiting `migrate`, or none |
 
 ## Multi-Sig Wallet
 
@@ -185,6 +195,9 @@ current threshold of distinct owners has approved and with no rejection.
 | `approve_recovery` | `guardian` (a configured guardian who has not approved) | `Unauthorized` (paused, not a guardian, already approved); `NotFound` (no active recovery) | none; the approval that meets the guardian threshold starts the delay |
 | `cancel_recovery` | `canceller` (any current owner) | `Unauthorized` (not an owner); `NotFound` (no active recovery) | none |
 | `execute_recovery` | none (permissionless once the delay has elapsed, while unpaused) | `Unauthorized` (paused); `NotFound`; `InvalidInput` (threshold never met, delay not elapsed, too few approvals from the current guardian set for the current guardian threshold, `lost_owner` no longer an owner or `new_owner` already one) | none; swaps the owner and scrubs the replaced owner's confirmations from pending txs |
+| `upgrade` | threshold of distinct owners in `approvers` | `NotInitialized`; `Unauthorized` (an approver is not an owner); `InvalidInput` (threshold not met or duplicate approvers; target below the current version or more than 32 steps ahead) | none directly; the new code controls contract custody |
+| `migrate` | threshold of distinct owners in `approvers` | `NotInitialized`; `Unauthorized` (an approver is not an owner); `InvalidInput` (threshold not met or duplicate approvers; no migration for a step); `InvalidState` (no upgrade pending) | none directly; runs the migrations in the current code |
+| `cancel_upgrade` | threshold of distinct owners in `approvers` | `NotInitialized`; `Unauthorized` (an approver is not an owner); `InvalidInput` (threshold not met or duplicate approvers); `InvalidState` (no upgrade pending) | none; keeps the current code and storage version |
 
 ### Read-only queries
 
@@ -213,6 +226,8 @@ current threshold of distinct owners has approved and with no rejection.
 | `get_guardians` | none | Empty when guardians were never configured |
 | `get_guardian_threshold` | none | `0` when guardians were never configured |
 | `get_recovery_delay` | none | `0` when guardians were never configured |
+| `storage_version` | none | Returns the storage schema version; `1` after deployment |
+| `pending_upgrade` | none | Returns the target version of an upgrade awaiting `migrate`, or none |
 
 ## DAO Governance
 
@@ -251,6 +266,9 @@ The proposal bond is the only token custody in this contract.
 | `expire_proposal` | none (permissionless after the grace period) | `NotFound`; `InvalidInput` (not `Succeeded`, unlimited grace period, or grace period still running); `TokenTransferFailed`; `ArithmeticOverflow` | contract → treasury, the forfeited bond |
 | `accept_governance_address` | the proposed governance address | `NotFound` (no pending change); `Unauthorized` (not the proposed address) | none |
 | `cancel_governance_address_change` | current governance address (the contract itself until one is set) | `NotFound` (no pending change); authorization failure | none |
+| `upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (target below the current version or more than 32 steps ahead) | none directly; the new code controls contract custody |
+| `migrate` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (no migration for a step); `InvalidState` (no upgrade pending) | none directly; runs the migrations in the current code |
+| `cancel_upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidState` (no upgrade pending) | none; keeps the current code and storage version |
 
 ### Read-only queries
 
@@ -286,6 +304,8 @@ The proposal bond is the only token custody in this contract.
 | `proposals_for_voter` | none | Ids in first-vote order, at most 100 per page; empty for a voter with no votes |
 | `get_pending_governance_address` | none | Proposed governance address, or `None` |
 | `get_proposals_by_proposer` | none | `InvalidInput` (limit of zero or above 50); ids in creation order |
+| `storage_version` | none | Returns the storage schema version; `1` after deployment |
+| `pending_upgrade` | none | Returns the target version of an upgrade awaiting `migrate`, or none |
 
 ## Subscription Payments
 
@@ -328,6 +348,9 @@ opt-in.
 | `subscribe_to_plan` | subscriber | `NotFound`; `InvalidState` (plan withdrawn) | none at creation; later pull-mode charges spend the subscriber's token allowance to this contract |
 | `change_to_plan` | subscriber and provider | `NotFound`; `InvalidInput` (inactive subscription or plan, different provider, token or period, identical terms, or usage already recorded); `ArithmeticOverflow` | none; grants prorated credit |
 | `cancel_plan` | provider | `NotFound`; `InvalidInput` (already withdrawn) | none; existing subscriptions keep their terms |
+| `upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (target below the current version or more than 32 steps ahead) | none directly; the new code controls contract custody |
+| `migrate` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (no migration for a step); `InvalidState` (no upgrade pending) | none directly; runs the migrations in the current code |
+| `cancel_upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidState` (no upgrade pending) | none; keeps the current code and storage version |
 
 ### Read-only queries
 
@@ -349,6 +372,8 @@ opt-in.
 | `subscriptions_for_provider` | none | `InvalidInput` for zero limit; empty page when out of bounds |
 | `get_plan` | none | `NotFound` for an unknown plan |
 | `plan_count` | none | Returns `0` before any plan exists |
+| `storage_version` | none | Returns the storage schema version; `1` after deployment |
+| `pending_upgrade` | none | Returns the target version of an upgrade awaiting `migrate`, or none |
 
 ## Marketplace Royalties
 
@@ -381,6 +406,9 @@ settlement. One payer signature covers every nested token transfer in a batch.
 | `set_exempt_sellers` | collection | host authorization failure only; returns no `ForgeError` (an empty list is not `InvalidInput`; it clears the set) | none; replaces the whole set |
 | `set_settlement_tokens` | collection | host authorization failure only; returns no `ForgeError` (an empty list is not `InvalidInput`; it clears the allowlist) | none |
 | `set_royalty_expiry` | collection | host authorization failure only; returns no `ForgeError` (a past timestamp is not `InvalidInput`; it ends royalties at once) | none; `None` clears the expiry |
+| `upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (target below the current version or more than 32 steps ahead) | none directly; the new code controls contract custody |
+| `migrate` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidInput` (no migration for a step); `InvalidState` (no upgrade pending) | none directly; runs the migrations in the current code |
+| `cancel_upgrade` | recorded upgrade admin | `NotInitialized`; `Unauthorized` (not the recorded admin); `InvalidState` (no upgrade pending) | none; keeps the current code and storage version |
 
 ### Read-only queries
 
@@ -411,6 +439,8 @@ settlement. One payer signature covers every nested token transfer in a batch.
 | `get_settlement_tokens` | none | Returns an empty list when any token is allowed |
 | `get_max_royalty_recipients` | none | Constant cap on recipients per split (`5`) |
 | `get_royalty_expiry` | none | Ledger timestamp from which sales pay no royalty, or `None` |
+| `storage_version` | none | Returns the storage schema version; `1` after deployment |
+| `pending_upgrade` | none | Returns the target version of an upgrade awaiting `migrate`, or none |
 
 ## Token transfer authority summary
 

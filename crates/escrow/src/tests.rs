@@ -50,7 +50,7 @@ macro_rules! setup {
         let token_admin = StellarAssetClient::new(&env, &token);
         let token_client = TokenClient::new(&env, &token);
 
-        let contract_id = env.register(Escrow, ());
+        let contract_id = env.register(Escrow, (&Address::generate(&env),));
         let client = SorobanForgeEscrowClient::new(&env, &contract_id);
 
         let accounts = soroban_forge_test_utils::TestAccounts::generate(&env);
@@ -364,7 +364,7 @@ fn failure_token_pre_transfer_rejection_rolls_back_deposit_and_is_retryable() {
     env.ledger().set_timestamp(START);
     let token = env.register(FailureToken, ());
     let token_client = FailureTokenClient::new(&env, &token);
-    let contract_id = env.register(Escrow, ());
+    let contract_id = env.register(Escrow, (&Address::generate(&env),));
     let client = SorobanForgeEscrowClient::new(&env, &contract_id);
     let accounts = soroban_forge_test_utils::TestAccounts::generate(&env);
     token_client.mint(&accounts.user1, &AMOUNT);
@@ -1584,7 +1584,7 @@ fn failed_fee_transfer_leaves_the_dispute_unresolved() {
     env.ledger().set_timestamp(START);
     let token = env.register(FailureToken, ());
     let token_client = FailureTokenClient::new(&env, &token);
-    let contract_id = env.register(Escrow, ());
+    let contract_id = env.register(Escrow, (&Address::generate(&env),));
     let client = SorobanForgeEscrowClient::new(&env, &contract_id);
     let accounts = soroban_forge_test_utils::TestAccounts::generate(&env);
     token_client.mint(&accounts.user1, &AMOUNT);

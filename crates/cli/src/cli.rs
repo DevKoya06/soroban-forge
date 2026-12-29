@@ -45,6 +45,9 @@ pub struct DeployArgs {
     pub network_passphrase: Option<String>,
     #[arg(short, long)]
     pub source: Option<String>,
+    /// Contract constructor arguments, after `--` (e.g. `-- --admin G...`).
+    #[arg(last = true)]
+    pub constructor_args: Vec<String>,
 }
 
 #[derive(Args, Debug, Clone)]

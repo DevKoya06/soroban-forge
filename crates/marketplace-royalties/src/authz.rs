@@ -31,7 +31,7 @@ macro_rules! setup {
 
         token_admin.mint(&payer, &10_000_i128);
 
-        let contract_id = env.register(MarketplaceRoyalties, ());
+        let contract_id = env.register(MarketplaceRoyalties, (&Address::generate(&env),));
         let client = SorobanForgeMarketplaceRoyaltiesClient::new(&env, &contract_id);
 
         (

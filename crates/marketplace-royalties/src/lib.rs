@@ -142,8 +142,34 @@ pub struct RoyaltyShare {
 }
 
 /// Public interface for the Soroban Forge marketplace royalties contract.
+mod migrations;
+
 #[contractclient(name = "SorobanForgeMarketplaceRoyaltiesClient")]
 pub trait SorobanForgeMarketplaceRoyalties {
+    /// Replace this contract's WASM and record `target_version` as pending.
+    ///
+    /// No migration runs here: the new code runs its own through `migrate`.
+    fn upgrade(
+        env: Env,
+        admin: Address,
+        wasm_hash: soroban_sdk::BytesN<32>,
+        target_version: u32,
+    ) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Run the migrations compiled into the current code up to the pending
+    /// target version, then clear it. A failed step rolls the call back.
+    fn migrate(env: Env, admin: Address) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Abandon the pending migration, keeping the current code and storage.
+    ///
+    /// The WASM is not reverted; call `upgrade` with the old hash for that.
+    fn cancel_upgrade(
+        env: Env,
+        admin: Address,
+    ) -> Result<(), soroban_forge_shared_utils::ForgeError>;
+    /// Return the target version of an upgrade that has not been migrated yet.
+    fn pending_upgrade(env: Env) -> Option<u32>;
+    /// Return the current storage schema version (zero before setup).
+    fn storage_version(env: Env) -> u32;
+
     /// Register or update the royalty recipient and basis-point rate for
     /// `collection`, replacing any multi-recipient split with one recipient.
     fn set_royalty(
@@ -790,6 +816,35 @@ pub struct MarketplaceRoyalties;
 
 #[contractimpl]
 impl MarketplaceRoyalties {
+    pub fn __constructor(env: Env, admin: Address) {
+        soroban_forge_shared_utils::initialize_upgrade_admin(&env, &admin).unwrap();
+    }
+
+    pub fn migrate(env: Env, admin: Address) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::migrate_contract(&env, &admin, migrations::migrate)
+    }
+
+    pub fn upgrade(
+        env: Env,
+        admin: Address,
+        wasm_hash: soroban_sdk::BytesN<32>,
+        target_version: u32,
+    ) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::upgrade_contract(&env, &admin, &wasm_hash, target_version)
+    }
+
+    pub fn cancel_upgrade(env: Env, admin: Address) -> Result<(), ForgeError> {
+        soroban_forge_shared_utils::cancel_pending_upgrade(&env, &admin)
+    }
+
+    pub fn storage_version(env: Env) -> u32 {
+        soroban_forge_shared_utils::storage_version(&env)
+    }
+
+    pub fn pending_upgrade(env: Env) -> Option<u32> {
+        soroban_forge_shared_utils::pending_target_version(&env)
+    }
+
     /// Register or update a royalty configuration for `collection`.
     ///
     /// Requires the collection's authorization and `bps <= 10_000`
@@ -3212,7 +3267,7 @@ mod tests {
         () => {{
             let env = Env::default();
             env.mock_all_auths();
-            let contract_id = env.register(MarketplaceRoyalties, ());
+            let contract_id = env.register(MarketplaceRoyalties, (&Address::generate(&env),));
             let client = SorobanForgeMarketplaceRoyaltiesClient::new(&env, &contract_id);
             let accounts = TestAccounts::generate(&env);
             client.set_royalty(&accounts.arbiter, &accounts.user2, &500_u32);
@@ -3236,7 +3291,7 @@ mod tests {
             let token_admin = StellarAssetClient::new(&env, &token);
             let token_client = TokenClient::new(&env, &token);
 
-            let contract_id = env.register(MarketplaceRoyalties, ());
+            let contract_id = env.register(MarketplaceRoyalties, (&Address::generate(&env),));
             let client = SorobanForgeMarketplaceRoyaltiesClient::new(&env, &contract_id);
             let accounts = TestAccounts::generate(&env);
             client.set_royalty(&accounts.arbiter, &accounts.user2, &500_u32);
@@ -3692,7 +3747,7 @@ mod tests {
     fn get_royalty_splits_falls_back_to_legacy_record_without_split_key() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register(MarketplaceRoyalties, ());
+        let contract_id = env.register(MarketplaceRoyalties, (&Address::generate(&env),));
         let client = SorobanForgeMarketplaceRoyaltiesClient::new(&env, &contract_id);
         let accounts = TestAccounts::generate(&env);
         client.set_royalty(&accounts.arbiter, &accounts.user2, &500_u32);
@@ -3726,7 +3781,7 @@ mod tests {
     #[test]
     fn get_royalty_splits_on_empty_contract_is_not_found() {
         let env = Env::default();
-        let contract_id = env.register(MarketplaceRoyalties, ());
+        let contract_id = env.register(MarketplaceRoyalties, (&Address::generate(&env),));
         let client = SorobanForgeMarketplaceRoyaltiesClient::new(&env, &contract_id);
         let collection = Address::generate(&env);
         assert_eq!(
@@ -4591,7 +4646,7 @@ mod tests {
         env.mock_all_auths();
         let token = env.register(FailureToken, ());
         let token_client = FailureTokenClient::new(&env, &token);
-        let contract_id = env.register(MarketplaceRoyalties, ());
+        let contract_id = env.register(MarketplaceRoyalties, (&Address::generate(&env),));
         let client = SorobanForgeMarketplaceRoyaltiesClient::new(&env, &contract_id);
         let accounts = TestAccounts::generate(&env);
         client.set_royalty(&accounts.arbiter, &accounts.user2, &500_u32);

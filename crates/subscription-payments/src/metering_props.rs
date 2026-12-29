@@ -54,7 +54,7 @@ fn setup(case: &MeterCase, mint: i128) -> (Env, Address, Address, Address, Addre
     let provider = Address::generate(&env);
     StellarAssetClient::new(&env, &token).mint(&subscriber, &mint);
 
-    let contract = env.register(SubscriptionPayments, ());
+    let contract = env.register(SubscriptionPayments, (&Address::generate(&env),));
     crate::approve_pulls(&env, &token, &subscriber, &contract);
     let client = SorobanForgeSubscriptionPaymentsClient::new(&env, &contract);
     let id = client.subscribe(&subscriber, &provider, &token, &case.base, &PERIOD);
